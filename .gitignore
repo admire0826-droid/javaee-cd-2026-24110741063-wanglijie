@@ -2,7 +2,11 @@ target/
 *.class
 *.jar
 *.war
+*.ear
+*.log
 .idea/
 *.iml
+.smarttomcat/
 .vscode/
 .DS_Store
+Thumbs.db
