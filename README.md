@@ -131,6 +131,18 @@ Copy-Item target\campus-second.war "D:\apache-tomcat-9.0.125-windows-x64\apache-
 | [Tomcat9部署说明.md](Tomcat9部署说明.md) | Tomcat 9 独立部署与本次适配修改记录 |
 | [IDEA运行说明.md](IDEA运行说明.md) | IDEA 打开、数据库初始化、Tomcat9 运行配置 |
 
+## 课程设计交付材料（docs/）
+
+课程设计阶段的正式文档与答辩材料统一归档在 [docs/](docs/README.md)，包含需求规格说明书、选题确认单、架构设计说明书、数据库设计说明书、接口清单、架构评审记录、测试报告、安全自查表、部署说明、AI 使用说明、工程总结报告、答辩 PPT/演示脚本与 v1.0 发布包。
+
+- 需求：`docs/需求`
+- 设计：`docs/设计`
+- 测试：`docs/测试`
+- 部署：`docs/部署`
+- 答辩：`docs/答辩`
+- 总结：`docs/总结`
+- 发布：`docs/发布`
+
 ## 配对部署验证
 
 - 可复现性不是“我能跑起来”，而是“陌生人在干净环境照着文档一次跑起来”。

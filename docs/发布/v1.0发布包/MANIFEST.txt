@@ -1,0 +1,23 @@
+校园二手交易平台后台管理系统 v1.0 发布包
+==========================================
+版本：v1.0（课程设计验收版）
+日期：2026-12-29
+学生：王立杰 / 24110741063 / 24软工2
+仓库：https://github.com/admire0826-droid/javaee-cd-2026-24110741063-wanglijie
+基线提交：39fd26a18c056c7562bddcf820f19736102c7507
+
+文件清单
+- campus-second-v1.0.war  Maven WAR 构建产物（4,249,047 字节）
+- 数据库脚本_schema.sql    幂等建库/升级脚本（MySQL 9.7.4 实测）
+- README.md                项目说明与技术栈
+- DEPLOY.md                命令级部署指南
+- Tomcat9部署说明.md       Tomcat 9 独立部署与适配记录
+- IDEA运行说明.md          IntelliJ IDEA 运行配置
+
+WAR SHA256
+1D4D981C449BD6F0D16DADBA0DE69DA5E9465B2D6ACC2F8002C7AF744B759FFA
+
+运行环境
+JavaEE 8（javax.*）+ Tomcat 9.0.125 + MySQL 9.7.4 + Maven WAR
+登录入口：http://localhost:8080/campus-second/login.jsp（admin / admin123）
+状态探测：http://localhost:8080/campus-second/hello（免登录）
