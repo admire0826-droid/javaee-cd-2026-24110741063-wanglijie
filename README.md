@@ -41,8 +41,24 @@
    - 可选处理动作：`审核通过->下架`、`标记违约`、`驳回`。
    - 实现要点：`AuditHandleServlet` 从 `DBUtil` 获取同一个 `Connection`，关闭自动提交，三张表的操作共用该连接，全部成功才 `commit`，任一步异常整体 `rollback`。
 6. **用户管理**：查看系统用户（ID、用户名、角色）。
-7. **数据看板**：展示商品总数、订单总数、举报总数与服务器时间。
+7. **数据看板**：展示商品总数、订单总数、举报总数与服务器时间（指标口径与数据来源见需求文档 FR-11）。
 8. **服务状态探测**：`GET /hello` 无需登录，返回“校园二手交易平台 服务状态:OK”。
+
+### 核心功能与需求条目对照
+
+README 列出的每项功能在《[需求文档.md](需求文档.md)》中均有对应条目，不存在“README 有、需求文档无”的功能（注：数据看板的需求编号为 **FR-11**，FR-07 为举报列表）：
+
+| README 核心功能 | 需求条目 | 实现位置（Servlet / JSP / 类） |
+|---|---|---|
+| 登录 / 注销 | FR-01 管理员登录、FR-02 注销 | `LoginServlet`、`LogoutServlet`、`login.jsp` |
+| 未登录拦截 | FR-03 登录拦截 | `AuthFilter`（`web.xml` 映射） |
+| 商品管理（列表 + 新增） | FR-04 商品列表、FR-05 新增商品 | `ProductListServlet`、`ProductAddServlet`、`product/list.jsp`、`ProductDao` |
+| 订单管理 | FR-06 订单列表 | `OrderListServlet`、`order/list.jsp`、`OrderDao` |
+| 举报管理 | FR-07 举报列表 | `ReportListServlet`、`report/list.jsp`、`ReportDao` |
+| 审核管理（页面 + 业务规则） | FR-08 审核管理页面、FR-09 审核处理（含 FR-09.1 操作步骤与页面跳转） | `AuditListServlet`、`AuditHandleServlet`、`audit/list.jsp`、`ReportDao`、`ProductDao`、`AuditDao` |
+| 用户管理 | FR-10 用户管理 | `UserListServlet`、`user/list.jsp`、`UserDao` |
+| 数据看板 | FR-11 数据看板（指标项、计算口径、数据来源） | `DashboardServlet`、`dashboard.jsp` |
+| 服务状态探测 | FR-12 服务状态探测 | `HelloServlet`、`hello.jsp` |
 
 ## 目录结构
 
@@ -50,7 +66,7 @@
 javaee-cd-2026-24110741063-wanglijie/
 ├── pom.xml                          # Maven 配置（war，javax.servlet 4.0.1，mysql-connector-j 9.7.0）
 ├── README.md                        # 项目说明（本文件）
-├── 数据库脚本_schema.sql            # 数据库脚本：建库、5 张表、示例数据（可重复执行）
+├── 数据库脚本_schema.sql            # 建库、5 张表（含索引 / 外键 / 检查约束）、示例数据（可重复执行，支持旧库升级）
 ├── 需求文档.md                      # 需求规格说明书
 ├── 架构与数据库文档.md              # 系统架构、分层设计、数据库设计
 ├── AI_LOG.md                        # AI 辅助编程使用日志（提示词—输出—人工修改—验证）
@@ -107,10 +123,10 @@ Copy-Item target\campus-second.war "D:\apache-tomcat-9.0.125-windows-x64\apache-
 
 | 文件 | 内容 |
 |---|---|
-| [需求文档.md](需求文档.md) | 项目背景、角色、功能需求（FR-01～FR-12）、非功能需求、验收标准 |
-| [架构与数据库文档.md](架构与数据库文档.md) | 技术架构、分层与包结构、请求流程、路由表、事务与安全设计、ER 图与五张表结构 |
-| [AI_LOG.md](AI_LOG.md) | AI 辅助编程记录：阶段、提示词摘要、AI 输出、采纳与人工修改、运行验证 |
-| [数据库脚本_schema.sql](数据库脚本_schema.sql) | 建库建表 + 初始管理员 + 示例商品 / 订单 / 举报（幂等，可重复执行） |
+| [需求文档.md](需求文档.md) | V1.1：项目背景、角色、功能需求（FR-01～FR-12，含审核操作步骤与页面跳转、数据看板指标口径）、非功能需求、验收标准 |
+| [架构与数据库文档.md](架构与数据库文档.md) | V1.1：技术架构与 `pom.xml` 版本对照、分层与包结构、请求流程、路由表、事务与安全设计、ER 图与五张表结构（含生成列、索引、外键、检查约束） |
+| [AI_LOG.md](AI_LOG.md) | AI 辅助编程记录：阶段、提示词摘要、AI 输出、采纳与人工修改、运行验证（含 AI-07 事务回滚测试、AI-10 完整整改记录、AI-11 本轮检查意见整改） |
+| [数据库脚本_schema.sql](数据库脚本_schema.sql) | 建库建表（主键、唯一约束、高频查询索引、4 个外键、`reports` 生成列与 CHECK 约束）+ 初始管理员 + 示例商品 / 订单 / 举报（幂等，全新执行或旧库升级均不丢数据） |
 | [DEPLOY.md](DEPLOY.md) | 环境要求、部署步骤、验证清单、常见问题 |
 | [Tomcat9部署说明.md](Tomcat9部署说明.md) | Tomcat 9 独立部署与本次适配修改记录 |
 | [IDEA运行说明.md](IDEA运行说明.md) | IDEA 打开、数据库初始化、Tomcat9 运行配置 |
@@ -120,6 +136,10 @@ Copy-Item target\campus-second.war "D:\apache-tomcat-9.0.125-windows-x64\apache-
 - 可复现性不是“我能跑起来”，而是“陌生人在干净环境照着文档一次跑起来”。
 - 已验证项：
   - `数据库脚本_schema.sql` 建库建表 + 示例数据可一次执行成功，5 张表齐全（users / products / orders / reports / audits）；
+  - 数据库脚本在 MySQL 9.7.4 实测：全新环境连续执行 2 次均成功；对旧版脚本建好的库连续执行 2 次均成功，原有数据保留，补齐的索引、生成列、外键、检查约束与全新结构完全一致；
+  - 约束实测：举报不存在的商品被外键 `reports_ibfk_1` 拒绝（错误 1452），举报类型填“用户”被 CHECK `chk_reports_target` 拒绝（错误 3819），删除仍被举报的商品被拒绝（错误 1451）；
+  - 审核事务实测：模拟写审核流水时数据库异常，`products`、`reports` 的修改整体回滚且 `audits` 无新增；正常“审核通过->下架”时三表联动提交成功（详见 AI_LOG.md AI-07）；
+  - `mvn -o clean package` 构建成功，`target/campus-second.war` 的 `WEB-INF/lib` 含 `mysql-connector-j-9.7.0.jar` 与 `protobuf-java-4.31.1.jar`；
   - `target/campus-second.war` 直接放入 Tomcat 9 `webapps` 自动解压部署，war 名与 contextPath 对应（`campus-second.war` → `/campus-second`）；
   - 登录、商品管理（含新增）、订单列表、举报列表、审核管理（含业务规则生效）、用户列表、数据看板、`/hello` 全部页面返回 200；
   - 未登录访问 `/product/list` 自动 302 跳转 `login.jsp`；注销后再次访问业务页面重新跳转登录页。
@@ -130,3 +150,5 @@ Copy-Item target\campus-second.war "D:\apache-tomcat-9.0.125-windows-x64\apache-
 - `web.xml` 第一行必须是 `<?xml ...?>`，前面不能有空行或 BOM，否则 Tomcat 启动报“不允许有匹配 [xX][mM][lL] 的处理指令目标”。
 - `db.properties` 中为本地课程演示账号（`root / root`），实际环境请按本机修改，不要把真实密码提交到仓库。
 - MySQL 9.x 默认 `caching_sha2_password`，本地非 SSL 连接 URL 需带 `allowPublicKeyRetrieval=true`（已写入 `db.properties`）。
+- 数据库脚本可重复执行：全新环境直接创建带索引、外键、检查约束的 5 张表；旧库执行时会自动补齐缺失的 `reports` 生成列与约束（原数据保留）。若旧库中手工写入过“引用的商品/订单已不存在”的孤儿举报数据，需先修正这些记录再执行脚本，否则外键无法建立。
+- 举报表的 `product_id`、`order_id` 是 MySQL 存储生成列，由 `target_type + target_id` 自动计算，应用层只读写 `target_type / target_id`，无需也不应手工给生成列赋值。
