@@ -3,7 +3,7 @@
 > 项目：校园二手交易平台后台管理系统（campus-second）
 > 作者：王立杰（学号 24110741063，24软工2）
 > 仓库：`javaee-cd-2026-24110741063-wanglijie`
-> 记录范围：2026-11-03 ～ 2026-12-28
+> 记录范围：2026-11-03 ～ 2026-12-29
 > 记录原则：每一条都按「提示词摘要 → AI 输出 → 人工判断与修改 → 运行验证」留痕，只记录真实采纳或真实拒绝的内容。
 
 ## 一、使用的 AI 工具与分工
@@ -26,7 +26,8 @@
 | AI-07 | 2026-12-23 | 业务规则事务化 | 豆包 | 审核三表联动改造为同一 Connection 事务 | 采纳，DAO 增加外部 Connection 重载并经人工验证 |
 | AI-08 | 2026-12-23 | 拦截器与校验 | 豆包 | `/hello` 被拦截、新增商品空值 500 | 采纳，调整过滤器映射与默认值处理 |
 | AI-09 | 2026-12-23 | 重新打包验证 | 豆包 | 重新构建 WAR 并逐页验证 | 采纳，页面全部验证通过 |
-| AI-10 | 2026-12-28 | 仓库整改 | 豆包 | 按下发检查意见规范化仓库 | 采纳，补全必备文件并重写 README |
+| AI-10 | 2026-12-28 | 仓库整改 | 豆包 | 按下发检查意见规范化仓库 | 采纳，补全必备文件并重写 README（2026-12-29 已补全完整记录） |
+| AI-11 | 2026-12-29 | 检查意见整改（第 9 次） | 豆包 | 补全需求/架构文档、数据库索引与外键、补齐 AI_LOG | 采纳，MySQL 9.7.4 与 Maven 实测通过 |
 
 ## 三、详细记录
 
@@ -85,6 +86,12 @@
 - **AI 输出**：由 Servlet 获取唯一 `Connection` 并 `setAutoCommit(false)`；DAO 事务方法增加接收外部 `Connection` 的重载，只使用不关闭；Servlet 内 `try { … conn.commit(); } catch { conn.rollback(); throw new ServletException(e); } finally { conn.close(); }`；并提示 `PreparedStatement/ResultSet` 仍需随用随关。
 - **人工判断与修改**：检查 AI 方案符合 JavaEE 8（无 Spring、无 Tomcat 10 新命名空间），采纳并人工补齐：举报不存在时先回滚再返回列表页；操作人取会话 `loginUser`，为空默认 `admin`；保持原有动作分支语义不变。
 - **运行验证**：登录后在审核管理对举报 2001 执行“审核通过->下架”：举报 2001 变为“已处理”，商品 1003 为“已下架”，`audits` 表新增一条 `action=审核通过->下架, result=已处理, operator=admin` 的记录。
+- **事务回滚测试验证（2026-12-29 补充；环境：MySQL 9.7.4 + 项目编译产物 `target/classes` + `mysql-connector-j-9.7.0.jar`）**：
+  - **测试案例 T-01（模拟审核过程中断，验证回滚）**：在脚本副本库准备商品 1099（在售）和举报 2099（商品 1099，待处理）。按 `AuditHandleServlet.doPost` 同一调用顺序执行：`DBUtil.getConnection()` → `setAutoCommit(false)` → `ReportDao.findById(conn, 2099)` → `ProductDao.markOffShelf(conn, 1099)`（商品下架）→ `ReportDao.markProcessed(conn, 2099)`（举报置已处理）→ 在 `AuditDao.insert(conn, audit)` 前注入故障：把 `action` 置为 62 个字符（超过 `VARCHAR(50)`），MySQL 严格模式抛出 `MysqlDataTruncation: Data truncation: Data too long for column 'action' at row 1` → `catch` 中 `conn.rollback()`。
+  - **T-01 预期结果**：已执行的两步更新被撤销，商品 1099 仍为“在售”、举报 2099 仍为“待处理”、`audits` 中 `report_id=2099` 记录数为 0。
+  - **T-01 实际结果**：回滚后查询 `products.status=在售`、`reports.status=待处理`、`audits(report_id=2099)=0`，与执行前完全一致。
+  - **测试案例 T-02（对照：正常提交）**：同库商品 1098（在售）和举报 2098（商品 1098，待处理），以合法 `action=审核通过->下架` 执行相同步骤后 `conn.commit()`。实际结果：`products.status=已下架`、`reports.status=已处理`、`audits` 新增 1 条 `report_id=2098, action=审核通过->下架, result=已处理, operator=admin`。
+  - **结论**：三张表的写操作共用同一 `Connection` 且处于同一事务，正常路径联动提交，异常路径整体回滚，不产生部分提交的脏数据。
 
 ### AI-08 · 拦截器误拦 `/hello` 与新增商品空值 500（2026-12-23）
 
@@ -104,18 +111,57 @@
 - **人工判断与修改**：采纳命令并在本机执行；确认 Tomcat `conf/Catalina/localhost/` 下 SmartTomcat 残留的 `campus-second.xml`（docBase 为未解析的 `$PROJECT_DIR$`）已改名为 `.bak`，避免与 webapps 中 war 冲突。
 - **运行验证**：登录、商品列表、新增商品、订单列表、举报列表、审核管理、用户列表、数据看板、`/hello` 全部 200；未登录访问 `/product/list` 302 跳转 `login.jsp`；注销后再访问业务页重新跳转登录页。
 
-### AI-10 · 按下发检查意见整改仓库（2026-12-28）
+### AI-10 · 按下发检查意见整改仓库（2026-12-28；2026-12-29 补全记录）
 
-- **检查意见**：仓库名 `java-ee-project-template` 不符合 `javaee-cd-年份-学号-姓名拼音` 规范；缺少必备文件：数据库脚本、AI_LOG、需求文档、架构与数据库文档。
-- **提示词摘要**：根据检查意见梳理需要修改的仓库文件，并生成需求文档、架构与数据库文档、AI_LOG、README 的内容框架。
-- **AI 输出**：仓库根目录应直接可见 `README.md`、`AI_LOG.md`、`需求文档.md`、`架构与数据库文档.md`、`数据库脚本_schema.sql`；README 需重写为与实际项目一致的 JavaEE 8 技术栈；文档章节框架建议（需求：角色/功能编号/非功能/验收；架构：分层/路由/流程/ER/表结构）。
+- **检查意见**：
+  1. 仓库名 `java-ee-project-template` 不符合 `javaee-cd-年份-学号-姓名拼音` 规范；
+  2. 缺少必备文件：数据库脚本、AI_LOG、需求文档、架构与数据库文档；
+  3. 原 README 仍为课程模板说明（Java 17 + Servlet 6 + Tomcat 10），与课程基线及实际代码不一致。
+- **提示词摘要**：按检查意见列出需要修改或新增的仓库文件，并说明“JavaEE 8 + `javax.*` + Tomcat 9 + MySQL 9.7 + 原生 JDBC，不引入 Spring”的基线，请 AI 给出需求文档、架构与数据库文档、AI_LOG、README 的内容框架。
+- **AI 输出**：
+  1. 仓库根目录应直接可见 `README.md`、`AI_LOG.md`、`需求文档.md`、`架构与数据库文档.md`、`数据库脚本_schema.sql`；
+  2. README 需按实际项目重写技术栈与功能；
+  3. 文档章节框架建议：需求（角色 / FR 编号 / 非功能 / 验收），架构（分层 / 路由 / 流程 / ER / 表结构），AI_LOG（提示词 → AI 输出 → 人工判断 → 运行验证）。
 - **人工判断与修改**：
-  1. 仓库名按规定改为 `javaee-cd-2026-24110741063-wanglijie`（在 GitHub 仓库 Settings 中重命名，并更新本地 `origin` 地址）；
-  2. 用真实的 `campus-second` 项目替换模板示例代码（删除 `com.example.web.HelloServlet` 等模板文件），原模板 README 中 Java 17 / Servlet 6（Tomcat 10 命名空间）/ Tomcat 10 的描述与课程基线冲突，已整篇重写；
+  1. 仓库名改为 `javaee-cd-2026-24110741063-wanglijie`（在 GitHub 仓库 Settings 中重命名，并更新本地 `origin` 地址）；
+  2. 用真实的 `campus-second` 项目替换模板示例代码（删除 `com.example.web.HelloServlet` 等模板文件），整篇重写与课程基线一致的 README；
   3. 数据库脚本放到根目录 `数据库脚本_schema.sql`，同步修正各部署文档中的脚本文件名；
   4. `DEPOLOY.md` 更正拼写为 `DEPLOY.md`，补充 `.gitignore` 忽略 `.smarttomcat/` 等本地文件；
-  5. 文档中全部类名、URL、字段、默认值、事务分支均对照源码逐项核实后定稿，不写源码中不存在的功能（例如未虚构卖家消息表，如实说明以审核流水留痕）。
-- **运行验证**：`git log` 按层次拆分提交；推送到 GitHub 后在仓库首页确认文件名与内容显示正常。
+  5. 文档中全部类名、URL、字段、默认值、事务分支逐项对照源码核实后定稿，不写源码中不存在的功能（例如未虚构卖家消息表，如实说明以审核流水留痕）。
+- **验证结果**：
+  1. `git log --oneline` 共 19 次提交（`b43f27e` 起至 `e0c1a75`），按层次拆分，覆盖 2026-11-03 ～ 2026-12-28 共 3 周；
+  2. `git ls-remote origin` 返回 `HEAD = e0c1a752d3998c7d35802eec29af5bca1f80993d` 且 `refs/heads/main` 同值，确认推送成功；
+  3. 从 GitHub 重新克隆后根目录 5 个必备文件齐全，`pom.xml`、`src/` 同步在库；
+  4. 克隆后核对 `pom.xml` 与 README / 架构文档声明的版本一致：`javax.servlet-api 4.0.1 (provided)`、`mysql-connector-j 9.7.0`、`protobuf-java 4.31.1`、`maven-war-plugin 3.3.2`。
+
+### AI-11 · 按第 9 次检查意见整改文档、数据库脚本与 AI_LOG（2026-12-29）
+
+- **检查意见（课档第 9 次 · 第 1 版 e0c1a75）**：
+  1. 需求文档：审核处理缺少具体操作步骤与页面跳转逻辑；README 提到的“数据看板”缺少指标项、数据来源等需求定义（建议补数据看板条目）；
+  2. 架构与数据库文档：总体架构图截断在过滤器层，需补全表现层（JSP）、控制层（Servlet）、数据访问层（DAO）和数据库的完整流向；文档声明的 `protobuf-java:4.31.1` 等技术栈需与 `pom.xml` 同步并可核对；
+  3. 数据库脚本：缺少索引（`products.status`、`reports(target_type,target_id)` 等）；仅 `orders` 引用 `products`，`reports` 与 `audits` 未建立完整外键关系；
+  4. AI_LOG：AI-10 被截断未完成；AI-07 事务化改造记录未说明测试验证方式；
+  5. 提交记录：后续提交采用“模块+动作”格式，重大功能改造建特性分支/PR（历史提交不重写，保留真实轨迹）。
+- **提示词摘要**：将上述检查意见原样作为整改清单，要求在不改动业务代码、不改变 JavaEE 8 技术基线的前提下修改 `需求文档.md`、`架构与数据库文档.md`、`数据库脚本_schema.sql`、`README.md`、`AI_LOG.md`，并在本机 MySQL 9.7.4 + Maven 环境实际验证。
+- **AI 输出**：
+  1. 需求文档 V1.1：新增 FR-09.1 审核操作步骤（9 步）与页面跳转路径一览表；FR-11 数据看板补充指标项、计算口径、数据来源、处理流程与实时性；同步 §6 数据关系、NFR-13、AC-01、AC-11～AC-14 与版本记录；
+  2. 架构与数据库文档 V1.1：架构图改为 Mermaid 完整流向（表现层 JSP → Filter → 控制层 Servlet → DAO → MySQL）并附纯文本流向；新增 2.1.1 依赖与 `pom.xml` 逐项对照表；更新 ER 图、5.3.4 reports 表、5.4 索引与约束汇总、5.5 初始化数据、5.6 典型 SQL；
+  3. 数据库脚本：`reports` 增加存储生成列 `product_id` / `order_id`（按 `target_type` 自动取 `target_id`）、检查约束 `chk_reports_target`、外键 `reports_ibfk_1 → products(id)` 与 `reports_ibfk_2 → orders(id)`；新增索引 `idx_products_status`、`idx_reports_target`、`idx_reports_status`、`idx_reports_product_id`、`idx_reports_order_id`；第 2 节用 `information_schema` + `PREPARE/EXECUTE` 实现旧库幂等升级；
+  4. README：新增“核心功能与需求条目对照”表（数据看板 → FR-11，FR-07 为举报列表），更新目录说明、文档导航、已验证项与注意事项；
+  5. AI_LOG：补全 AI-10，补充 AI-07 事务回滚测试案例 T-01/T-02，新增本条 AI-11。
+- **人工判断与修改**：
+  1. **拒绝**“在 `reports.target_id` 上直接加 `FOREIGN KEY REFERENCES products(id)`”的简单做法：示例举报 2002 举报对象是订单 3003，不在 `products` 表，会拒绝合法数据；且 MySQL 不支持按 `target_type` 过滤的条件外键。改用两个存储生成列分别外键指向 `products(id)` 与 `orders(id)`，配合 CHECK 限定类型，既保证引用完整性又无需改 `ReportDao` / `Report` / JSP；
+  2. 保留原 FR 编号不重排（审核处理 FR-09、数据看板 FR-11），用 README 对照表明确映射，避免破坏既有文档、AI_LOG 与验收条目的引用；
+  3. 核对仓库根目录 `pom.xml` 已提交且版本与文档一致（`javax.servlet-api 4.0.1`、`mysql-connector-j 9.7.0`、`protobuf-java 4.31.1`、`maven-war-plugin 3.3.2`），无需改 `pom.xml`，改为在架构文档 2.1.1 增加逐项对照表；
+  4. 数据库脚本必须兼容已建好的旧库：不 DROP 表、不重建，所有升级语句幂等，保留原有示例数据与审核流水；
+  5. 提交信息统一为“模块-动作”格式（如“文档-补全审核流程与看板需求”“数据库-新增索引外键与生成列”），不改写已有历史提交。
+- **运行验证（本机 MySQL 9.7.4 服务 `MySQL97`、Maven 离线仓库、JDK 18 运行 Java 8 字节码）**：
+  1. **全新库**：将脚本库名替换为临时库 `zz_verify_fresh` 连续执行 2 次，退出码均为 0；`SHOW CREATE TABLE reports` 显示生成列、4 个索引、`reports_ibfk_1/2`、`chk_reports_target`；示例举报生成列为 `1003 / NULL` 与 `NULL / 3003`；
+  2. **旧库升级**：用 e0c1a75 旧脚本建 `zz_verify_old` 并插入 1 条审核流水，再执行新脚本 2 次，退出码均为 0；升级后索引、约束、生成列名称与全新库完全一致；原有 3 商品、3 订单、2 举报、1 条审核流水全部保留；
+  3. **约束反例**：插入 `('商品', 9999)` 报 1452（`reports_ibfk_1`）；插入 `('订单', 8888)` 报 1452（`reports_ibfk_2`）；插入 `target_type='用户'` 报 3819（违反 `chk_reports_target`）；删除被举报商品 1003 报 1451（外键阻止）；
+  4. **事务回滚**：见 AI-07 的 T-01 / T-02，回滚与提交结果均符合预期；
+  5. **构建验证**：`mvn -o clean package` 退出码 0，生成 `target/campus-second.war`（4,249,047 字节），`WEB-INF/lib` 仅含 `mysql-connector-j-9.7.0.jar` 与 `protobuf-java-4.31.1.jar`；
+  6. 临时验证库 `zz_verify_fresh / zz_verify_old / zz_verify_tx` 验证后已删除；未改动本机正式库 `campus_second` 与项目业务代码。
 
 ## 四、AI 建议与课程基线冲突记录
 
@@ -126,6 +172,7 @@
 | C-03 | AI 曾建议升级到 Spring Boot 3 统一管理事务 | 引入新框架，违背课程分层与 JavaEE8 基线，Tomcat 9 也无法直接部署 | 拒绝，采用原生 JDBC 单 Connection 手动事务 |
 | C-04 | 建议将 `allowPublicKeyRetrieval=true` 写入生产配置 | 仅适用于本地非 SSL 开发，存在安全风险 | 仅本地演示使用并注明，生产应改用 SSL |
 | C-05 | 旧 README 称项目为 Java 17 + Servlet 6（Tomcat 10 命名空间）+ Tomcat 10 | 与实际代码和课程基线不符 | 重写 README，与真实项目保持一致 |
+| C-06 | 检查意见建议在 `reports.target_id` 上直接加外键引用 `products(id)` | 举报对象还可能是订单（例：举报 2002 → 订单 3003），单列外键无法同时指向 `products` 与 `orders`，会拒绝合法数据 | 拒绝简单方案，改为存储生成列 `product_id / order_id` 分别外键指向 `products(id)` 与 `orders(id)`，并用 CHECK 限定 `target_type` |
 
 ## 五、AI 使用纪律与声明
 
