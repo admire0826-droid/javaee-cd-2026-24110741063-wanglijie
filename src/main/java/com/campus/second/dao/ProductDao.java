@@ -1,16 +1,18 @@
 package com.campus.second.dao;
 
+import com.campus.second.exception.DataAccessException;
 import com.campus.second.model.Product;
 import com.campus.second.util.DBUtil;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
 public class ProductDao {
 
-    public List<Product> listAll() throws Exception {
+    public List<Product> listAll() {
         String sql = "SELECT id, name, price, category, seller, status, created_at FROM products ORDER BY id";
         List<Product> list = new ArrayList<>();
         try (Connection conn = DBUtil.getConnection();
@@ -27,11 +29,13 @@ public class ProductDao {
                 p.setCreatedAt(rs.getTimestamp("created_at"));
                 list.add(p);
             }
+        } catch (SQLException e) {
+            throw new DataAccessException("查询商品列表失败", e);
         }
         return list;
     }
 
-    public void insert(Product p) throws Exception {
+    public void insert(Product p) {
         String sql = "INSERT INTO products(name, price, category, seller, status) VALUES(?,?,?,?,'在售')";
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -40,21 +44,27 @@ public class ProductDao {
             ps.setString(3, p.getCategory());
             ps.setString(4, p.getSeller());
             ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("新增商品失败(name=" + p.getName() + ")", e);
         }
     }
 
-    /** 业务规则: 举报核实通过后自动将商品置为"已下架"（在调用方事务内执行） */
-    public void markOffShelf(Connection conn, long productId) throws Exception {
+    /** 业务规则: 举报核实通过后自动将商品置为"已下架"（在调用方事务内执行，不关闭外部连接） */
+    public void markOffShelf(Connection conn, long productId) {
         String sql = "UPDATE products SET status='已下架' WHERE id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, productId);
             ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("商品下架失败(productId=" + productId + ")", e);
         }
     }
 
-    public void markOffShelf(long productId) throws Exception {
+    public void markOffShelf(long productId) {
         try (Connection conn = DBUtil.getConnection()) {
             markOffShelf(conn, productId);
+        } catch (SQLException e) {
+            throw new DataAccessException("商品下架失败(productId=" + productId + ")", e);
         }
     }
 }
