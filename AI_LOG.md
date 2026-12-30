@@ -163,6 +163,38 @@
   5. **构建验证**：`mvn -o clean package` 退出码 0，生成 `target/campus-second.war`（4,249,047 字节），`WEB-INF/lib` 仅含 `mysql-connector-j-9.7.0.jar` 与 `protobuf-java-4.31.1.jar`；
   6. 临时验证库 `zz_verify_fresh / zz_verify_old / zz_verify_tx` 验证后已删除；未改动本机正式库 `campus_second` 与项目业务代码。
 
+### AI-12 · 按第 10 次检查意见完成 Service 层重构、统一异常处理与数据看板升级（2026-12-30）
+
+- **检查意见（课档第 10 次 · 仓库提交 74ad526）**：
+  1. **代码结构改进**：① 事务管理——`AuditHandleServlet.doPost` 直接操作 `Connection`，建议改用 Service 层封装事务边界；② 异常处理——多个 DAO 的查询方法仅打印异常，应向上抛出给 Servlet 统一处理；③ 代码复用——多个 Servlet 的登录校验逻辑重复，建议抽取到 Filter 或工具类；
+  2. **提交过程建议**：保持提交频率，拆分功能点提交并使用有意义的提交信息（如“商品模块-新增价格校验逻辑”“审核模块-修复事务回滚异常”）；新功能开发创建 feature 分支（如 `feature/data-board`）；
+  3. **中期演示准备**：核心流程验证——审核联动下架（文档 FR-09，检查意见按旧编号写作 FR-05）需准备正常流程（审核通过→商品下架 + 审核流水记录）与异常流程（模拟网络中断→数据回滚）测试用例；数据看板——README 描述的功能须在代码中落地（检查意见称未找到相关 Servlet/JSP）；
+  4. **文档待完善点**：接口清单补充审核接口事务说明；数据库设计说明书第 4 章外键关系图体现 `reports` 外键；测试文档补充事务回滚测试用例；
+  5. **后续关注点**：本周完成 Service 层抽象；3 天内补充数据看板功能实现；下次提交改进异常处理；创建 feature 分支。
+- **提示词摘要**：将上述检查意见作为整改清单，要求保持 JavaEE 8 + Tomcat 9 + MySQL 9.7 基线与全部既有接口 URL / 参数 / 页面不变，按“Service 层封装事务边界 → 统一异常处理 → 会话工具复用 → feature 分支实现数据看板 → 文档同步 → 实测验证 → 分功能点提交并推送 GitHub”的顺序完成整改。
+- **AI 输出**：
+  1. **异常处理基础设施**：新增 `BusinessException`、`DataAccessException`、`ServiceException`；新增 `BaseServlet` 统一分发 `handleGet / handlePost` 并集中处理异常（业务校验 400、系统异常 500，记录 `java.util.logging` 日志后转发统一错误页 `error.jsp`，不输出堆栈）；新增 `error.jsp` 并在 `web.xml` 配置 500 error-page；
+  2. **DAO 层**：5 个既有 DAO 全部方法改为捕获 `SQLException` 后按业务语义包装为 `DataAccessException` 向上抛出，不再吞异常或仅打印；新增 `DashboardDao` 聚合统计；
+  3. **会话复用**：新增 `SessionUtil`（`getLoginUser / isLoggedIn / login / logout`），改造 `AuthFilter`、`LoginServlet`、`LogoutServlet`、`AuditHandleServlet` 统一复用，消除各 Servlet 重复的会话判空与 `loginUser` 读取；
+  4. **Service 层**：新增 `UserService`、`ProductService`、`OrderService`、`ReportService`、`AuditService`、`DashboardService`；`AuditService.handle(reportId, action, operator)` 封装完整事务边界（`ConnectionProvider` 获取连接 → `setAutoCommit(false)` → `ReportDao.findById` → 业务分支 → `AuditDao.insert` → `commit`；异常 `rollback` 并抛 `ServiceException`；`finally` 关闭）；`ProductService` 承接原 Servlet 中的默认值与价格容错规则；11 个 Servlet 全部改为继承 `BaseServlet`，只解析参数、调用 Service、转发/重定向；
+  5. **feature/data-board 分支**：新增 `DashboardStats`、`DashboardDao`（`COUNT / SUM / MAX` 聚合 SQL）、重写 `DashboardService.loadStats()` 单连接实时统计 11 项指标；`dashboard.jsp` 升级为四组统计卡片 + 指标明细表；新增 `DashboardServiceVerifier`；
+  6. **验证程序**：新增 `src/test/java/com/campus/second/service/AuditServiceTxVerifier.java`（main 方法直接运行，T-01 动态代理连接在 `INSERT INTO audits` 前抛 `SQLException` 模拟网络中断验证回滚；T-02 正常提交；T-03 举报不存在；T-04 非法动作白名单）；`DBUtil` 支持 `-Dcampus.jdbc.url/username/password` 覆盖以指向临时库；
+  7. **文档同步**：接口清单 V1.1（`/audit/handle` 事务边界与异常响应、`/dashboard` 聚合指标、其余接口 Service 调用链）、数据库设计说明书 V1.2（第 4 章新增 4.1 外键关系图、4.2 外键清单、4.3 索引汇总，明确 `reports_ibfk_1 / reports_ibfk_2`）、安全自查表 V1.1（新增第五章审核事务回滚专项测试 T-01～T-04）、测试用例集与测试报告 V1.1（TC-19～TC-25、DEF-09）、架构设计说明书 V1.2、需求规格说明书 V1.2、工程总结报告 V1.1、AI 使用说明 V1.1，以及仓库 README.md、需求文档.md、架构与数据库文档.md。
+- **人工判断与修改**：
+  1. **如实说明检查意见与 74ad526 源码的差异**：74ad526 中 DAO 已声明 `throws Exception` 且未打印堆栈、`AuthFilter` 已存在，但 `AuditHandleServlet` 确实直接操作 `Connection`、Servlet 内仍有重复的 `session.getAttribute("loginUser")` 判断、看板已存在但仅用 `listAll().size()` 汇总 3 项。本轮不辩解，按更高标准统一重构：异常包装与日志出口、会话工具、Service 层与看板聚合统计一次性落地；
+  2. **不为通过检查而夸大或虚构**：看板保留 `DashboardServlet` / `dashboard.jsp` 原类名与路径，在不改变接口契约的前提下升级为真实聚合统计；`FR-09` 与检查意见中的 `FR-05` 编号差异在文档中按仓库实际编号注明；
+  3. **事务边界放在 Service 而非 Servlet**：`AuditService` 通过同包可见构造器注入 `ConnectionProvider` 与 DAO，生产默认 `DBUtil::getConnection`，验证程序注入故障连接，避免为测试污染业务代码；
+  4. **错误页不泄露内部信息**：`error.jsp` 只输出固定提示或 `BusinessException` 的业务原因，`DataAccessException / ServiceException` 详情仅写入日志；同时保留统一 400 / 405 / 500 行为；
+  5. **演示库保护**：所有事务与看板验证程序均对临时库 `zz_verify_tx` 运行；Tomcat HTTP 端到端验证使用的临时商品 1097 / 举报 2097 验证后删除，并将演示库恢复为原始 3 商品 / 3 订单 / 2 举报 / 1 条审核流水；临时库 `zz_verify_tx` 已 DROP；
+  6. **提交规范**：按功能点拆分 8 个提交并以 `模块-动作` 命名（异常处理-…、工具类-…、DAO层-…、服务层-…、测试-…；`feature/data-board` 分支 3 个看板/测试提交；`--no-ff` 合并提交），随后文档按主题分别提交；不改写 74ad526 之前的历史提交。
+- **运行验证（本机 MySQL 9.7.4 服务 `MySQL97`、Maven 离线仓库、JDK 18 运行 Java 8 字节码、Tomcat 9.0.125）**：
+  1. **构建**：`mvn -o clean package` 退出码 0，生成 `target/campus-second.war`（4,267,731 字节，`WEB-INF/lib` 仅 `mysql-connector-j-9.7.0.jar` 与 `protobuf-java-4.31.1.jar`）；
+  2. **审核事务验证程序**（临时库 `zz_verify_tx`）：T-01 故障注入=true、抛出 `ServiceException`、回滚后商品 1099 仍为在售、举报 2099 仍为待处理、`audits(report_id=2099)=0`（5 项断言 PASS）；T-02 handle 返回 true，商品 1098 已下架、举报 2098 已处理、流水新增 1 条（result=已处理、operator=admin，5 项 PASS）；T-03 举报 999999 不存在返回 false 且无流水（2 项 PASS）；T-04 非法动作抛 `BusinessException`（1 项 PASS）；`RESULT: ALL PASSED`；
+  3. **看板统计验证程序**（临时库 `zz_verify_tx`）：11 项指标与数据库直接 SQL 逐项一致——商品 3（在售 2 / 已下架 1）、订单 3 笔 / 总金额 423.00、举报 2（待处理 2 / 已处理 0）、审核流水 0 / 最近审核时间 null、服务器时间非空；`RESULT: ALL PASSED`；
+  4. **Tomcat 9 HTTP 回归**：部署新 WAR 后 `/hello` 200 且含“服务状态:OK”；未登录 `/product/list` 302 `login.jsp`；错误密码提示“用户名或密码错误”；admin 登录后商品 / 订单 / 举报 / 审核 / 用户 / 看板 6 个页面均 200；`POST /audit/handle` 非法 `reportId=abc` 返回 400 且 `error.jsp` 提示“举报编号格式不正确”，非法 `action=非法动作` 返回 400 且提示“不支持的审核动作：非法动作”；`GET /login` 返回 405；注销后访问 `/dashboard` 302；
+  5. **端到端审核联动与看板实时性**：临时插入商品 1097（在售）与举报 2097（待处理），以 admin 登录提交“审核通过->下架”后，`products[1097]=已下架`、`reports[2097]=已处理`、`audits` 新增 1 条（action=审核通过->下架、result=已处理、operator=admin），看板“审核流水”卡片由 1 变为 2；验证后删除临时数据，演示库恢复原状（商品 1001 / 1002 / 1003，举报 2001 / 2002，审核流水 1 条）；
+  6. **外键复核**：`information_schema.KEY_COLUMN_USAGE` 返回 4 个物理外键：`audits_ibfk_1`、`orders_ibfk_1`、`reports_ibfk_1`、`reports_ibfk_2`，与数据库设计说明书 4.1 / 4.2 节一致；临时库 `zz_verify_tx` 已删除。
+
 ## 四、AI 建议与课程基线冲突记录
 
 | 编号 | AI 建议 | 冲突点 | 处置 |
