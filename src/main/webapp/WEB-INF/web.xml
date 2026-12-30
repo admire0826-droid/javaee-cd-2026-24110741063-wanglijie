@@ -135,4 +135,10 @@
   <session-config>
     <session-timeout>30</session-timeout>
   </session-config>
+
+  <!-- 统一异常页：未进入 Servlet 的容器级异常（如过滤器、JSP 异常）同样返回友好错误页，不暴露堆栈 -->
+  <error-page>
+    <error-code>500</error-code>
+    <location>/error.jsp</location>
+  </error-page>
 </web-app>
