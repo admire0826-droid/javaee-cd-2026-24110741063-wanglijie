@@ -1,23 +1,20 @@
 package com.campus.second.servlet;
 
-import com.campus.second.dao.ProductDao;
+import com.campus.second.service.ProductService;
 
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.IOException;
 
-public class ProductListServlet extends HttpServlet {
+/** 商品列表（FR-04）。 */
+public class ProductListServlet extends BaseServlet {
+
+    private static final long serialVersionUID = 1L;
+
+    private final ProductService productService = new ProductService();
 
     @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp)
-            throws ServletException, IOException {
-        try {
-            req.setAttribute("products", new ProductDao().listAll());
-            req.getRequestDispatcher("/product/list.jsp").forward(req, resp);
-        } catch (Exception e) {
-            throw new ServletException(e);
-        }
+    protected void handleGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        req.setAttribute("products", productService.listAll());
+        req.getRequestDispatcher("/product/list.jsp").forward(req, resp);
     }
 }

@@ -1,35 +1,32 @@
 package com.campus.second.servlet;
 
-import com.campus.second.dao.UserDao;
 import com.campus.second.model.User;
+import com.campus.second.service.UserService;
+import com.campus.second.util.SessionUtil;
 
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
-import java.io.IOException;
 
-public class LoginServlet extends HttpServlet {
+/** 管理员登录（FR-01）：校验通过后通过 SessionUtil 写入 loginUser，失败回登录页提示。 */
+public class LoginServlet extends BaseServlet {
+
+    private static final long serialVersionUID = 1L;
+
+    private final UserService userService = new UserService();
 
     @Override
-    protected void doPost(HttpServletRequest req, HttpServletResponse resp)
-            throws ServletException, IOException {
+    protected void handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         req.setCharacterEncoding("UTF-8");
         String username = req.getParameter("username");
         String password = req.getParameter("password");
-        try {
-            User user = new UserDao().findByUsername(username);
-            if (user != null && user.getPassword().equals(password)) {
-                HttpSession session = req.getSession();
-                session.setAttribute("loginUser", user.getUsername());
-                resp.sendRedirect(req.getContextPath() + "/product/list");
-            } else {
-                req.setAttribute("error", "用户名或密码错误");
-                req.getRequestDispatcher("/login.jsp").forward(req, resp);
-            }
-        } catch (Exception e) {
-            throw new ServletException(e);
+
+        User user = userService.login(username, password);
+        if (user != null) {
+            SessionUtil.login(req, user.getUsername());
+            resp.sendRedirect(req.getContextPath() + "/product/list");
+            return;
         }
+        req.setAttribute("error", "用户名或密码错误");
+        req.getRequestDispatcher("/login.jsp").forward(req, resp);
     }
 }

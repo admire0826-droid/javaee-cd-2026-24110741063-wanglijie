@@ -1,23 +1,20 @@
 package com.campus.second.servlet;
 
-import com.campus.second.dao.UserDao;
+import com.campus.second.service.UserService;
 
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.IOException;
 
-public class UserListServlet extends HttpServlet {
+/** 用户管理（FR-10）。 */
+public class UserListServlet extends BaseServlet {
+
+    private static final long serialVersionUID = 1L;
+
+    private final UserService userService = new UserService();
 
     @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp)
-            throws ServletException, IOException {
-        try {
-            req.setAttribute("users", new UserDao().listAll());
-            req.getRequestDispatcher("/user/list.jsp").forward(req, resp);
-        } catch (Exception e) {
-            throw new ServletException(e);
-        }
+    protected void handleGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        req.setAttribute("users", userService.listAll());
+        req.getRequestDispatcher("/user/list.jsp").forward(req, resp);
     }
 }

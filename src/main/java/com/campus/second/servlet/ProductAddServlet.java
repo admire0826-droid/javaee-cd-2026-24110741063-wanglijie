@@ -1,49 +1,28 @@
 package com.campus.second.servlet;
 
-import com.campus.second.dao.ProductDao;
-import com.campus.second.model.Product;
+import com.campus.second.service.ProductService;
 
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.math.BigDecimal;
 
-public class ProductAddServlet extends HttpServlet {
+/**
+ * 新增商品（FR-05）：Servlet 只读取表单参数并调用 ProductService，
+ * 默认值（分类/卖家）与价格容错规则统一封装在 Service 层。
+ */
+public class ProductAddServlet extends BaseServlet {
+
+    private static final long serialVersionUID = 1L;
+
+    private final ProductService productService = new ProductService();
 
     @Override
-    protected void doPost(HttpServletRequest req, HttpServletResponse resp)
-            throws ServletException, IOException {
+    protected void handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         req.setCharacterEncoding("UTF-8");
-        String name = trim(req.getParameter("name"));
-        String priceText = trim(req.getParameter("price"));
-        String category = trim(req.getParameter("category"));
-        String seller = trim(req.getParameter("seller"));
-
-        Product p = new Product();
-        p.setName(name);
-        p.setCategory(category.isEmpty() ? "其他" : category);
-        p.setSeller(seller.isEmpty() ? "匿名卖家" : seller);
-        try {
-            BigDecimal price;
-            try {
-                price = new BigDecimal(priceText);
-            } catch (Exception e) {
-                price = BigDecimal.ZERO;
-            }
-            if (price.compareTo(BigDecimal.ZERO) < 0) {
-                price = BigDecimal.ZERO;
-            }
-            p.setPrice(price);
-            new ProductDao().insert(p);
-            resp.sendRedirect(req.getContextPath() + "/product/list");
-        } catch (Exception e) {
-            throw new ServletException(e);
-        }
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.trim();
+        productService.addProduct(
+                req.getParameter("name"),
+                req.getParameter("price"),
+                req.getParameter("category"),
+                req.getParameter("seller"));
+        resp.sendRedirect(req.getContextPath() + "/product/list");
     }
 }

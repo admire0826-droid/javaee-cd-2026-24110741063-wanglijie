@@ -1,19 +1,18 @@
 package com.campus.second.servlet;
 
-import javax.servlet.http.HttpServlet;
+import com.campus.second.util.SessionUtil;
+
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
-import java.io.IOException;
 
-public class LogoutServlet extends HttpServlet {
+/** 注销（FR-02）：销毁会话并回到登录页。 */
+public class LogoutServlet extends BaseServlet {
+
+    private static final long serialVersionUID = 1L;
 
     @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        HttpSession session = req.getSession(false);
-        if (session != null) {
-            session.invalidate();   // session.invalidate()
-        }
+    protected void handleGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        SessionUtil.logout(req);
         resp.sendRedirect(req.getContextPath() + "/login.jsp");
     }
 }

@@ -1,23 +1,20 @@
 package com.campus.second.servlet;
 
-import com.campus.second.dao.OrderDao;
+import com.campus.second.service.OrderService;
 
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.IOException;
 
-public class OrderListServlet extends HttpServlet {
+/** 订单列表（FR-06）。 */
+public class OrderListServlet extends BaseServlet {
+
+    private static final long serialVersionUID = 1L;
+
+    private final OrderService orderService = new OrderService();
 
     @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp)
-            throws ServletException, IOException {
-        try {
-            req.setAttribute("orders", new OrderDao().listAll());
-            req.getRequestDispatcher("/order/list.jsp").forward(req, resp);
-        } catch (Exception e) {
-            throw new ServletException(e);
-        }
+    protected void handleGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        req.setAttribute("orders", orderService.listAll());
+        req.getRequestDispatcher("/order/list.jsp").forward(req, resp);
     }
 }
