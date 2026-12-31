@@ -3,7 +3,7 @@
 > 项目：校园二手交易平台后台管理系统（campus-second）
 > 作者：王立杰（学号 24110741063，24软工2）
 > 仓库：`javaee-cd-2026-24110741063-wanglijie`
-> 记录范围：2026-11-03 ～ 2026-12-29
+> 记录范围：2026-11-03 ～ 2026-12-31
 > 记录原则：每一条都按「提示词摘要 → AI 输出 → 人工判断与修改 → 运行验证」留痕，只记录真实采纳或真实拒绝的内容。
 
 ## 一、使用的 AI 工具与分工
@@ -28,6 +28,8 @@
 | AI-09 | 2026-12-23 | 重新打包验证 | 豆包 | 重新构建 WAR 并逐页验证 | 采纳，页面全部验证通过 |
 | AI-10 | 2026-12-28 | 仓库整改 | 豆包 | 按下发检查意见规范化仓库 | 采纳，补全必备文件并重写 README（2026-12-29 已补全完整记录） |
 | AI-11 | 2026-12-29 | 检查意见整改（第 9 次） | 豆包 | 补全需求/架构文档、数据库索引与外键、补齐 AI_LOG | 采纳，MySQL 9.7.4 与 Maven 实测通过 |
+| AI-12 | 2026-12-30 | 检查意见整改（第 10 次） | 豆包 | 抽取 Service 层封装审核事务边界、统一异常处理与错误页、SessionUtil 复用、DashboardDao 聚合看板与文档同步 | 采纳并人工改造，构建、T-01～T-04、看板 11 项与 Tomcat 9 回归全部通过 |
+| AI-13 | 2026-12-31 | 检查意见整改（第 11 次） | 豆包 | AuditService 改用 try-with-resources 并补下架前商品存在性校验（不存在回滚并抛 BusinessException）、AuthFilter 改 /* 映射并排除 /login 与 /logout、LoginServlet 支持已登录 GET /login 302、商品价格自动归零规则验证、演示测试数据脚本与文档同步 | 采纳并人工改造，T-01～T-05、P-01～P-06、V-01～V-17、看板 11 项、Tomcat 9 端到端 H-01～H-18 全部通过 |
 
 ## 三、详细记录
 
@@ -194,6 +196,34 @@
   4. **Tomcat 9 HTTP 回归**：部署新 WAR 后 `/hello` 200 且含“服务状态:OK”；未登录 `/product/list` 302 `login.jsp`；错误密码提示“用户名或密码错误”；admin 登录后商品 / 订单 / 举报 / 审核 / 用户 / 看板 6 个页面均 200；`POST /audit/handle` 非法 `reportId=abc` 返回 400 且 `error.jsp` 提示“举报编号格式不正确”，非法 `action=非法动作` 返回 400 且提示“不支持的审核动作：非法动作”；`GET /login` 返回 405；注销后访问 `/dashboard` 302；
   5. **端到端审核联动与看板实时性**：临时插入商品 1097（在售）与举报 2097（待处理），以 admin 登录提交“审核通过->下架”后，`products[1097]=已下架`、`reports[2097]=已处理`、`audits` 新增 1 条（action=审核通过->下架、result=已处理、operator=admin），看板“审核流水”卡片由 1 变为 2；验证后删除临时数据，演示库恢复原状（商品 1001 / 1002 / 1003，举报 2001 / 2002，审核流水 1 条）；
   6. **外键复核**：`information_schema.KEY_COLUMN_USAGE` 返回 4 个物理外键：`audits_ibfk_1`、`orders_ibfk_1`、`reports_ibfk_1`、`reports_ibfk_2`，与数据库设计说明书 4.1 / 4.2 节一致；临时库 `zz_verify_tx` 已删除。
+
+### AI-13 · 按第 11 次检查意见补齐事务资源管理、商品状态校验、登录拦截白名单与演示数据（2026-12-31）
+
+- **提示词摘要**：将第 11 次检查意见作为整改清单：① 业务规则——审核联动下架前须先校验商品是否存在，不存在则回滚并抛出 `BusinessException`；② 商品价格校验——需求规定负数价格自动修正为 0，统一按需求口径落地并验证；③ 接口一致性——`AuthFilter` 显式排除 `/login`、`/logout`，补充已登录用户访问 `/login` 的测试用例；④ 安全——事务 `Connection` 改用 try-with-resources 或显式关闭，消除泄漏风险；⑤ 文档——接口清单补“商品状态校验约定”，安全自查表增加“事务回滚验证步骤”；⑥ 后续改进——准备演示用测试数据脚本；提交信息使用统一“类型-描述”格式。要求保持 JavaEE 8 + Tomcat 9 + MySQL 9.7 基线、全部既有 URL/参数/页面不变。
+- **AI 输出**：
+  1. **DAO 层**：`ProductDao` 新增 `findById(Connection conn, long productId)`（事务内查询，返回 `null` 表示不存在，`SQLException` 包装为 `DataAccessException`）与复用连接重载 `findById(long)`；
+  2. **Service 层（审核事务）**：重写 `AuditService.handle(reportId, action, operator)`——使用 `try (Connection conn = connectionProvider.getConnection())` try-with-resources 管理连接，移除 `finally` 手写关闭与 `closeQuietly`；`setAutoCommit(false)` 后依次 `ReportDao.findById`（不存在 `rollback` 返回 `false`）→ 动作白名单校验 → 当 `审核通过->下架` 且举报对象为商品时，先 `productDao.findById(conn, targetId)` 校验商品是否存在，`null` 则 `conn.rollback()` 并抛出 `BusinessException("举报关联的商品不存在，无法下架（reportId=…，productId=…）")`，存在则 `markOffShelf` → `markProcessed` → `AuditDao.insert` → `commit`；`BusinessException` 回滚后原样抛出，`SQLException | RuntimeException` 回滚后包装为 `ServiceException`，连接获取失败包装为 `ServiceException("获取或关闭数据库连接失败…")`；
+  3. **过滤器与登录接口**：`AuthFilter` 改为白名单模型——`AUTH_EXCLUDED_PATHS = {"/login", "/logout"}`，`resolvePath` 去掉 `contextPath` 与 `;jsessionid` 后，`if (path.equals("/login") || path.equals("/logout")) { chain.doFilter(req, resp); return; }`；`PUBLIC_PATHS = {"/login.jsp", "/hello", "/hello.jsp", "/error.jsp", "/favicon.ico"}` 与静态资源后缀（css/js/png/jpg/jpeg/gif/ico/svg/woff/woff2）放行；其余路径（含 `/product/list`、`/dashboard.jsp`、业务 POST）未登录统一 302 `contextPath + "/login.jsp"`；`web.xml` 的 `AuthFilter` 映射由 6 个 url-pattern 改为单个 `/*`；
+  4. **LoginServlet**：新增 `handleGet`——未登录 GET `/login` forward `/login.jsp`，已登录 GET `/login` 直接 302 `contextPath + "/product/list"`；
+  5. **测试程序**：`AuditServiceTxVerifier` 扩展 T-01 增加代理 `Connection.close()` 调用跟踪断言“异常路径下连接已被 try-with-resources 关闭”，新增商品 `1097`/举报 `2097` 场景与 T-05（匿名子类 `ProductDao.findById(conn, id)` 返回 `null` 模拟商品不存在，断言抛 `BusinessException`、商品仍在售、举报仍待处理、审核流水 0 条）；新增 `com.campus.second.verify.AuthFlowVerifier`（动态代理模拟 `HttpServletRequest/Response/Session/FilterChain/RequestDispatcher`，V-01～V-17 共 17 项，含已登录 GET `/login` 被放行并由 `LoginServlet` 302 到 `/product/list`、未登录 GET `/login` forward、未登录直访 `/dashboard.jsp` 302、`;jsessionid` 解析、静态资源放行、`loginUser` 为空仍拦截）；新增 `com.campus.second.service.ProductServiceRuleVerifier`（P-01～P-06：负数 `-12.50`、非数字 `abc`、空白价格自动修正为 `0.00` 且不抛异常，正常 `12.50` 保留，空分类“其他”/空卖家“匿名卖家”，名称等去首尾空格，状态“在售”）；
+  6. **演示数据脚本**：新建仓库根目录 `数据库脚本_演示测试数据.sql`（`USE campus_second`，幂等 UPSERT，可反复执行复位）：`users` 确保 admin 存在；`DELETE FROM audits WHERE report_id IN (2001,2002,2003)`；`products` 复位 `1001`、`1002` 为在售、`1003` 为已下架；`orders` 复位 `3001～3003`；`reports` 复位 `2001`（商品 1003）、`2002`（订单 3003），并新增 `2003`（商品 1002，在售，reason“演示用：商品描述与实物不符”，reporter“演示买家”，待处理）用于现场演示“在售商品被举报 → 审核通过->下架 → 看板实时变化”；末尾输出快照 `SELECT`；
+  7. **文档同步**：接口清单 V1.2（新增“商品状态校验约定”、`/login` GET/POST、`/logout`、`/*` 映射与 V-01～V-17/H-01～H-18 用例）、安全自查表 V1.2（新增 T-05 与“5.1 事务回滚验证步骤”）、需求规格说明书 V1.3（FR-01/FR-03/FR-05/FR-09/FR-09.1/NFR/验收标准/版本记录）、架构设计说明书 V1.3（分层职责、事务流程、路由表、测试程序 4 个、ADR、WAR 大小）、测试用例集与测试报告 V1.2（TC-22 预期更新、新增 TC-26～TC-31、T3 说明、DEF-10）、工程总结报告 V1.2（新增“7.5 第 11 次检查整改闭环”、交付清单与验证表更新）、AI 使用说明 V1.2（新增 AI-13），以及根目录 `README.md`、`需求文档.md`、`架构与数据库文档.md`、`docs/README.md`。
+- **人工判断与修改**：
+  1. **区分“防御性校验”与“外键约束”**：`reports_ibfk_1` 外键已保证举报记录引用的商品存在，但商品仍可能因并发或误删在审核瞬间不可用；按检查意见在下架前增加应用层 `findById` 校验，给出明确业务提示（HTTP 400），同时保留数据库外键作为第一道防线；
+  2. **事务资源管理按更严格标准重构**：当前代码虽已 `finally` 关闭，但手写关闭在 `commit/rollback` 自身抛异常或 `getConnection` 后初始化失败时仍有泄漏风险；统一改用 try-with-resources，并用代理连接断言 `close()` 被调用，使“无泄漏”可被自动验证；
+  3. **价格规则以需求为准**：第 11 次意见误以为代码会将非法价格返回 400/500；经核对 `ProductService.parsePrice` 已按需求 FR-05 将负数/非数字/空白/null 自动修正为 `0.00`，不返回 400；本轮以 `ProductServiceRuleVerifier` 固化该口径并写入接口清单，不反向修改代码去返回 400；
+  4. **登录拦截用白名单而非逐个列举业务路径**：`AuthFilter` 映射改为 `/*` 后，任何新增业务页面默认受保护，避免遗漏 `/dashboard.jsp` 等 JSP 直访；`/login`、`/logout` 显式排除，`/login.jsp` 公开，已登录访问 `/login` 由 `LoginServlet.handleGet` 302 到列表页，行为对用户友好且便于测试；
+  5. **演示库保护与可复位**：所有数据库验证程序在临时库 `zz_verify_r11` 运行（验证后 DROP）；Tomcat 端到端验证在演示库执行演示脚本后进行，审核举报 2003 造成的数据变化验证后再执行一次演示脚本复位（商品 1001/1002 在售、1003 已下架；举报 2001～2003 待处理；审核流水 0 条）；
+  6. **提交信息规范**：按检查意见改用统一“类型-描述”格式（修复-…、新增-…、测试-…、数据库-…、文档-…），不改写历史提交。
+- **运行验证（2026-12-31，本机 MySQL 9.7.4 服务 `MySQL97`、Maven 离线仓库、JDK 18 运行 Java 8 字节码、Tomcat 9.0.125，context `/campus-second`）**：
+  1. **构建**：`mvn -o clean package` 退出码 0，`BUILD SUCCESS`，编译 37 个 main 源文件与 4 个 test 源文件，`target/campus-second.war` 4,269,739 字节；
+  2. **临时验证库**：由 `数据库脚本_schema.sql` 替换库名生成并导入 `zz_verify_r11` 成功（products 3 条、reports 2 条）；
+  3. **AuthFlowVerifier**：V-01～V-17 共 17 项全部 PASS，`RESULT: ALL PASSED`（未登录 `/product/list`、`/dashboard.jsp` 302 到 `/campus-second/login.jsp` 且不过链；`/login`、`/logout`、`/login.jsp`、`/hello`、`/error.jsp`、静态资源放行；已登录 GET `/login` 由 `LoginServlet` 302 `/campus-second/product/list`；未登录 GET `/login` forward `/login.jsp`；`;jsessionid` 正确去除；`loginUser` 为空仍拦截）；
+  4. **AuditServiceTxVerifier**：T-01～T-05 全部 PASS（T-01：故障注入=true、抛 `ServiceException`、回滚后商品 1099 在售、举报 2099 待处理、流水 0 条、连接已关闭=true；T-02 正常提交；T-03 举报不存在返回 false；T-04 非法动作 `BusinessException`；T-05 商品不存在：`BusinessException`=true、商品 1097 在售、举报 2097 待处理、流水 0 条、4 项断言 PASS），`RESULT: ALL PASSED`；
+  5. **ProductServiceRuleVerifier**：P-01～P-06 共 12 项断言全部 PASS（`-12.50`、`abc`、空白均落库 `0.00` 且不抛异常；`12.50` 保留；空分类“其他”、空卖家“匿名卖家”；`null` 兜底；去首尾空格；状态“在售”）；
+  6. **DashboardServiceVerifier**：11 项指标与数据库直接 SQL 全部一致，PASS；
+  7. **Tomcat 9 HTTP 端到端 H-01～H-18**：全部 PASS——`/hello` 200 含“服务状态:OK”；未登录 `/product/list`、`/dashboard.jsp` 302 `login.jsp`；未登录 GET `/login` 200 登录页；admin/admin123 登录 302 `/product/list`；已登录 GET `/login` 302 `/campus-second/product/list`；非法 `reportId=abc` 返回 400“举报编号格式不正确”；非法 `action` 返回 400“不支持的审核动作”；对演示举报 2003 提交“审核通过->下架”302 回 `/audit/list`，库内 `products[1002]=已下架`、`reports[2003]=已处理`、`audits` 新增 1 条（operator=admin）；看板已下架商品 1→2、待处理举报 3→2、已处理举报 0→1、审核流水 0→1；注销 302，注销后访问再次 302；Tomcat 日志仅 2 条预期的 BaseServlet 400 业务异常 WARNING；
+  8. **演示库复位与脚本幂等**：`数据库脚本_演示测试数据.sql` 多次执行均成功，最终演示库状态为商品 1001/1002 在售、1003 已下架，举报 2001/2002/2003 均待处理，审核流水 0 条；临时库 `zz_verify_r11` 验证后已 DROP。
 
 ## 四、AI 建议与课程基线冲突记录
 
