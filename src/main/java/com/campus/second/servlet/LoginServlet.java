@@ -14,6 +14,19 @@ public class LoginServlet extends BaseServlet {
 
     private final UserService userService = new UserService();
 
+    /**
+     * GET /login：未登录时展示登录页；已登录用户再次访问时不再重复登录，直接 302 跳转后台首页 /product/list。
+     * （AuthFilter 已将 /login 列入排除路径，请求会直接进入本方法，由本方法决定响应。）
+     */
+    @Override
+    protected void handleGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        if (SessionUtil.isLoggedIn(req)) {
+            resp.sendRedirect(req.getContextPath() + "/product/list");
+            return;
+        }
+        req.getRequestDispatcher("/login.jsp").forward(req, resp);
+    }
+
     @Override
     protected void handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         req.setCharacterEncoding("UTF-8");
