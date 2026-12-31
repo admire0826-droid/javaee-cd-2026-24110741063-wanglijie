@@ -49,6 +49,38 @@ public class ProductDao {
         }
     }
 
+    /** 在调用方事务内按 id 查询商品（不关闭外部传入的连接）；不存在返回 null */
+    public Product findById(Connection conn, long productId) {
+        String sql = "SELECT id, name, price, category, seller, status, created_at FROM products WHERE id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, productId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    Product p = new Product();
+                    p.setId(rs.getLong("id"));
+                    p.setName(rs.getString("name"));
+                    p.setPrice(rs.getBigDecimal("price"));
+                    p.setCategory(rs.getString("category"));
+                    p.setSeller(rs.getString("seller"));
+                    p.setStatus(rs.getString("status"));
+                    p.setCreatedAt(rs.getTimestamp("created_at"));
+                    return p;
+                }
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("查询商品失败(productId=" + productId + ")", e);
+        }
+        return null;
+    }
+
+    public Product findById(long productId) {
+        try (Connection conn = DBUtil.getConnection()) {
+            return findById(conn, productId);
+        } catch (SQLException e) {
+            throw new DataAccessException("查询商品失败(productId=" + productId + ")", e);
+        }
+    }
+
     /** 业务规则: 举报核实通过后自动将商品置为"已下架"（在调用方事务内执行，不关闭外部连接） */
     public void markOffShelf(Connection conn, long productId) {
         String sql = "UPDATE products SET status='已下架' WHERE id = ?";
